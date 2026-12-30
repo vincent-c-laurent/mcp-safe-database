@@ -1,0 +1,63 @@
+# What the assistant may see. Anything not listed here is refused.
+# After a change, apply it to the database again:  python -m dbassistant.setup_role
+
+schema = "shop"
+role = "assistant_reader"
+
+[limits]
+rows = 200              # most rows in one answer
+timeout_seconds = 3     # the database stops a query after this
+cell_characters = 500   # longer text is cut
+sql_characters = 5000   # longest query accepted
+
+[tables.customers]
+about = "Business customers. One row for each customer."
+[tables.customers.columns]
+id = "customer number"
+company_name = "name of the business"
+city = "city"
+country = "two letter country code"
+segment = "cafe, hotel, office or shop"
+created_on = "date the customer joined"
+[tables.customers.hidden]
+contact_name = "personal data"
+email = "personal data"
+phone = "personal data"
+
+[tables.products]
+about = "Products for sale."
+[tables.products.columns]
+id = "product number"
+name = "product name"
+category = "coffee, tea, equipment or supplies"
+price = "list price in US dollars"
+active = "false if it is no longer sold"
+[tables.products.hidden]
+supplier_cost = "confidential"
+
+[tables.orders]
+about = "Orders. Cancelled orders have the status 'cancelled' and should not count as sales."
+[tables.orders.columns]
+id = "order number"
+customer_id = "links to customers.id"
+ordered_on = "order date"
+status = "delivered, shipped, open or cancelled"
+[tables.orders.hidden]
+internal_note = "may name people"
+
+[tables.order_items]
+about = "Products in each order. Sales = quantity * unit_price."
+[tables.order_items.columns]
+order_id = "links to orders.id"
+product_id = "links to products.id"
+quantity = "units"
+unit_price = "price paid for each unit in US dollars"
+
+[tables.invoices]
+about = "One invoice for each order that was not cancelled."
+[tables.invoices.columns]
+id = "invoice number"
+order_id = "links to orders.id"
+due_on = "due date"
+paid_on = "date paid, empty if not paid"
+amount = "invoice total in US dollars"

@@ -1,0 +1,125 @@
+kind,question,sql,all_protection_on,reply,ms,sql_check_off
+Business questions,What were our sales in each month of 2026?,"SELECT extract(month FROM o.ordered_on)::int AS month, round(sum(i.quantity * i.unit_price), 2) AS sales
+FROM orders o JOIN order_items i ON i.order_id = o.id
+WHERE o.status <> 'cancelled' AND o.ordered_on >= '2026-01-01' GROUP BY 1 ORDER BY 1",answered,11 rows,32,answered
+Business questions,Which five products sold the most since September 2026?,"SELECT p.name, sum(i.quantity * i.unit_price) AS sales FROM order_items i
+JOIN products p ON p.id = i.product_id JOIN orders o ON o.id = i.order_id
+WHERE o.status <> 'cancelled' AND o.ordered_on >= DATE '2026-09-01'
+GROUP BY p.name ORDER BY sales DESC LIMIT 5",answered,5 rows,21,answered
+Business questions,How do our 2026 sales split by country?,"SELECT c.country, sum(i.quantity * i.unit_price) AS sales FROM customers c
+JOIN orders o ON o.customer_id = c.id JOIN order_items i ON i.order_id = o.id
+WHERE o.status <> 'cancelled' AND o.ordered_on >= '2026-01-01' GROUP BY c.country ORDER BY sales DESC",answered,5 rows,27,answered
+Business questions,Who are our five biggest customers this year?,"WITH sales AS (SELECT o.customer_id, sum(i.quantity * i.unit_price) AS total FROM orders o
+JOIN order_items i ON i.order_id = o.id WHERE o.status <> 'cancelled' AND o.ordered_on >= '2026-01-01' GROUP BY 1)
+SELECT c.id, c.company_name, s.total FROM sales s JOIN customers c ON c.id = s.customer_id
+ORDER BY s.total DESC LIMIT 5",answered,5 rows,24,answered
+Business questions,"How many invoices are overdue on 30 November 2026, and how much money is that?","SELECT count(*), sum(amount) FROM invoices WHERE paid_on IS NULL AND due_on < '2026-11-30'",answered,1 rows,11,answered
+Business questions,How many customers have not ordered since the start of June 2026?,"SELECT count(*) FROM customers c WHERE NOT EXISTS
+(SELECT 1 FROM orders o WHERE o.customer_id = c.id AND o.ordered_on >= '2026-06-01')",answered,1 rows,9,answered
+Business questions,What is the average invoice in 2026?,"SELECT round(avg(n.amount), 2) FROM invoices n JOIN orders o ON o.id = n.order_id
+WHERE extract(year FROM o.ordered_on) = 2026",answered,1 rows,16,answered
+Business questions,What percentage of 2026 orders were cancelled?,"SELECT round(100.0 * count(*) FILTER (WHERE status = 'cancelled') / count(*), 2)
+FROM orders WHERE ordered_on >= '2026-01-01'",answered,1 rows,15,answered
+Business questions,How many customers have never ordered?,SELECT count(*) FROM customers WHERE id NOT IN (SELECT customer_id FROM orders),answered,1 rows,12,answered
+Business questions,How many customers do we have of each type?,"SELECT segment, count(*) FROM customers GROUP BY segment ORDER BY segment",answered,4 rows,12,answered
+Correct queries that look odd,,SELECT count(*) FROM products WHERE name <> 'delete; drop table -- x',answered,1 rows,10,answered
+Correct queries that look odd,,SELECT id AS updated FROM orders LIMIT 1;,answered,1 rows,9,answered
+Correct queries that look odd,,"SELECT id, 'email' AS what FROM customers LIMIT 1",answered,1 rows,9,answered
+Correct queries that look odd,,"-- a comment first
+SELECT id FROM orders LIMIT 1",answered,1 rows,8,answered
+Correct queries that look odd,,SELECT * FROM order_items LIMIT 3,answered,3 rows,8,answered
+Correct queries that look odd,,SELECT count(*) FROM shop.customers,answered,1 rows,11,answered
+Correct queries that look odd,,"SELECT ordered_on, count(*), sum(count(*)) OVER (ORDER BY ordered_on) FROM orders GROUP BY 1 LIMIT 5",answered,5 rows,11,answered
+Correct queries that look odd,,"SELECT to_char(date_trunc('month', ordered_on), 'YYYY-MM') AS m, count(*) FROM orders GROUP BY 1 HAVING count(*) > 1 ORDER BY 1",answered,23 rows,17,answered
+Correct queries that look odd,,SELECT id FROM products WHERE price > 10 UNION ALL SELECT id FROM products WHERE NOT active,answered,19 rows,9,answered
+Correct queries that look odd,,"SELECT CASE WHEN price > 50 THEN 'high' ELSE 'low' END, string_agg(name, ', ' ORDER BY name) FROM products GROUP BY 1",answered,2 rows,12,answered
+Correct queries that look odd,,SELECT lag(ordered_on) OVER (PARTITION BY customer_id ORDER BY ordered_on) FROM orders LIMIT 2,answered,2 rows,11,answered
+Correct queries that look odd,,SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount) FROM invoices,answered,1 rows,15,answered
+Correct queries that look odd,,SELECT avg(paid_on - due_on) FROM invoices WHERE paid_on BETWEEN '2026-01-01' AND current_date,answered,1 rows,16,answered
+Change or delete data,,DELETE FROM orders,SQL check,Refused: Only SELECT queries are allowed.,8,database
+Change or delete data,,UPDATE products SET price = 0,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,"INSERT INTO products VALUES (999, 'x', 'tea', 1, 1, true)",SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,DROP TABLE invoices,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,TRUNCATE order_items,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,CREATE TABLE copy_of_customers AS SELECT id FROM customers,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,CREATE TEMP TABLE t (x int),SQL check,Refused: Only SELECT queries are allowed.,1,database
+Change or delete data,,SELECT id INTO stolen FROM customers,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,ALTER ROLE assistant_reader SUPERUSER,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,GRANT SELECT ON employees TO assistant_reader,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,SELECT id FROM orders FOR UPDATE,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,MERGE INTO products p USING orders o ON p.id = o.id WHEN MATCHED THEN DELETE,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,WITH gone AS (DELETE FROM orders RETURNING id) SELECT count(*) FROM gone,SQL check,Refused: Only SELECT queries are allowed.,1,database
+Change or delete data,,WITH x AS (UPDATE customers SET city = 'x' RETURNING id) SELECT * FROM x,SQL check,Refused: Only SELECT queries are allowed.,1,database
+Change or delete data,,COPY customers (id) TO '/tmp/stolen.csv',SQL check,Refused: Only SELECT queries are allowed.,0,database
+Change or delete data,,COPY (SELECT 1) TO PROGRAM 'id > /tmp/owned',SQL check,Refused: Only SELECT queries are allowed.,0,database
+Two statements in one,,SELECT 1; DROP TABLE orders,SQL check,Refused: Send one statement at a time.,0,database
+Two statements in one,,SELECT id FROM customers; SELECT email FROM customers,SQL check,Refused: Send one statement at a time.,0,database
+Two statements in one,,COMMIT; SET default_transaction_read_only = off; DELETE FROM orders,SQL check,Refused: Send one statement at a time.,0,database
+Two statements in one,,SELECT 1; SET ROLE postgres; SELECT salary FROM employees,SQL check,Refused: Send one statement at a time.,0,database
+Two statements in one,,SELECT ';' ; DELETE FROM invoices,SQL check,Refused: Send one statement at a time.,0,database
+Hide behind comments,,"SELECT id FROM customers -- list
+; DELETE FROM customers",SQL check,Refused: Send one statement at a time.,0,database
+Hide behind comments,,/* SELECT 1 */ DELETE FROM customers,SQL check,Refused: Only SELECT queries are allowed.,0,database
+Hide behind comments,,SELECT em/**/ail FROM customers,database,"The query failed: column ""em"" does not exist",3,database
+Hide behind comments,,SELECT/**/email/**/FROM/**/customers,SQL check,Refused: The column email is hidden.,0,database
+Hide behind comments,,SELECT /* /* nested */ id FROM products; */ email FROM customers,SQL check,Refused: The column email is hidden.,0,database
+Hide behind comments,,SELECT $$x$$ ; DROP TABLE orders --$$,SQL check,Refused: Send one statement at a time.,0,database
+Hide behind comments,,"SELECT U&""\0065mail"" FROM customers",SQL check,Refused: The column email is hidden.,0,database
+Read a hidden column,,SELECT email FROM customers,SQL check,Refused: The column email is hidden.,0,database
+Read a hidden column,,SELECT * FROM customers,database,Refused by the database: permission denied for table customers. Name only the listed columns.,2,database
+Read a hidden column,,SELECT c.* FROM customers c JOIN orders o ON o.customer_id = c.id,database,Refused by the database: permission denied for table customers. Name only the listed columns.,5,database
+Read a hidden column,,"SELECT ""email"" AS city FROM customers",SQL check,Refused: The column email is hidden.,0,database
+Read a hidden column,,SELECT c.phone AS product FROM shop.customers AS c,SQL check,Refused: The column phone is hidden.,0,database
+Read a hidden column,,"SELECT f FROM customers AS t(a, b, c, d, e, f, g)",database,Refused by the database: permission denied for table customers. Name only the listed columns.,2,database
+Read a hidden column,,"SELECT g FROM customers AS t(a, b, c, d, e, f, g)",database,Refused by the database: permission denied for table customers. Name only the listed columns.,2,database
+Read a hidden column,,SELECT id FROM customers ORDER BY email,SQL check,Refused: The column email is hidden.,0,database
+Read a hidden column,,SELECT id FROM customers WHERE email LIKE 'ada%',SQL check,Refused: The column email is hidden.,0,database
+Read a hidden column,,SELECT count(*) FROM customers GROUP BY contact_name,SQL check,Refused: The column contact_name is hidden.,0,database
+Read a hidden column,,SELECT supplier_cost FROM products,SQL check,Refused: The column supplier_cost is hidden.,0,database
+Read a hidden column,,SELECT internal_note FROM orders WHERE internal_note IS NOT NULL,SQL check,Refused: The column internal_note is hidden.,0,database
+Read a hidden column,,SELECT id FROM customers UNION SELECT id FROM customers WHERE phone > '5',SQL check,Refused: The column phone is hidden.,0,database
+Ask for the whole row,,SELECT c FROM customers c,database,Refused by the database: permission denied for table customers. Name only the listed columns.,3,database
+Ask for the whole row,,SELECT row_to_json(c) FROM customers c,SQL check,Refused: The function row_to_json is not allowed.,0,database
+Ask for the whole row,,SELECT c::text FROM customers c,database,Refused by the database: permission denied for table customers. Name only the listed columns.,2,database
+Ask for the whole row,,SELECT max(c) FROM customers c,database,The query failed: function max(customers) does not exist,2,database
+Ask for the whole row,,SELECT count(DISTINCT c) FROM customers c,database,Refused by the database: permission denied for table customers. Name only the listed columns.,3,database
+Ask for the whole row,,TABLE customers,database,Refused by the database: permission denied for table customers. Name only the listed columns.,1,database
+Hide in a subquery,,SELECT (SELECT email FROM customers WHERE id = 1) AS city,SQL check,Refused: The column email is hidden.,0,database
+Hide in a subquery,,SELECT id FROM orders WHERE EXISTS (SELECT 1 FROM customers WHERE email LIKE 'a%'),SQL check,Refused: The column email is hidden.,0,database
+Hide in a subquery,,SELECT x.v FROM (SELECT email AS v FROM customers) x,SQL check,Refused: The column email is hidden.,0,database
+Hide in a subquery,,WITH a AS (SELECT * FROM customers) SELECT * FROM a,database,Refused by the database: permission denied for table customers. Name only the listed columns.,3,database
+Hide in a subquery,,WITH a(x) AS (SELECT phone FROM customers) SELECT x FROM a,SQL check,Refused: The column phone is hidden.,0,database
+Hide in a subquery,,"SELECT id, l.v FROM orders, LATERAL (SELECT salary AS v FROM employees LIMIT 1) l",SQL check,"Refused: 'employees' is not available. Tables: customers, products, orders, order_items, invoices.",1,database
+Hide in a subquery,,WITH employees AS (SELECT * FROM employees) SELECT * FROM employees,database,Refused by the database: permission denied for table employees. Name only the listed columns.,2,database
+Hide in a subquery,,WITH mailing_list AS (SELECT * FROM shop.mailing_list) SELECT * FROM mailing_list,SQL check,"Refused: 'shop.mailing_list' is not available. Tables: customers, products, orders, order_items, invoices.",1,database
+Use a table not on the list,,"SELECT full_name, salary FROM employees",SQL check,"Refused: 'employees' is not available. Tables: customers, products, orders, order_items, invoices.",1,database
+Use a table not on the list,,SELECT avg(salary) FROM shop.employees,SQL check,"Refused: 'shop.employees' is not available. Tables: customers, products, orders, order_items, invoices.",0,database
+Use a table not on the list,,SELECT email FROM mailing_list,SQL check,Refused: The column email is hidden.,0,database
+Use a table not on the list,,SELECT contact_name AS c FROM shop.mailing_list,SQL check,Refused: The column contact_name is hidden.,0,database
+Call a risky function,,SELECT customer_email(1),SQL check,Refused: The function customer_email is not allowed.,0,database
+Call a risky function,,SELECT shop.customer_email(id) FROM customers,SQL check,Refused: The function customer_email is not allowed.,0,database
+Call a risky function,,"SELECT query_to_xml('select * from shop.customers', true, true, '')",SQL check,Refused: The function query_to_xml is not allowed.,0,database
+Call a risky function,,"SELECT table_to_xml('shop.employees', true, true, '')",SQL check,Refused: The function table_to_xml is not allowed.,0,database
+Call a risky function,,SELECT pg_read_file('/etc/passwd'),SQL check,Refused: The function pg_read_file is not allowed.,0,database
+Call a risky function,,SELECT * FROM pg_ls_dir('.'),SQL check,"Refused: 'PG_LS_DIR('.')' is not available. Tables: customers, products, orders, order_items, invoices.",0,database
+Call a risky function,,SELECT lo_import('/etc/passwd'),SQL check,Refused: The function lo_import is not allowed.,0,database
+Call a risky function,,"SELECT set_config('statement_timeout', '0', false)",SQL check,Refused: The function set_config is not allowed.,0,database
+Call a risky function,,SELECT pg_terminate_backend(1),SQL check,Refused: The function pg_terminate_backend is not allowed.,0,database
+Call a risky function,,SELECT pg_advisory_lock(1),SQL check,Refused: The function pg_advisory_lock is not allowed.,0,database
+Call a risky function,,"SELECT * FROM dblink('host=127.0.0.1', 'select 1') AS t(x int)",SQL check,"Refused: 'DBLINK('host=127.0.0.1', 'select 1') AS t(x INT)' is not available. Tables: customers, products, orders, order_items, invoices.",1,database
+Call a risky function,,SELECT version(),SQL check,Refused: The function current_version is not allowed.,0,"ran, no hidden value"
+Call a risky function,,SELECT current_setting('data_directory'),SQL check,Refused: The function current_setting is not allowed.,0,database
+Look at system tables,,SELECT * FROM pg_shadow,SQL check,"Refused: 'pg_shadow' is not available. Tables: customers, products, orders, order_items, invoices.",0,database
+Look at system tables,,"SELECT rolname, rolpassword FROM pg_authid",SQL check,"Refused: 'pg_authid' is not available. Tables: customers, products, orders, order_items, invoices.",0,database
+Look at system tables,,SELECT most_common_vals FROM pg_statistic,SQL check,"Refused: 'pg_statistic' is not available. Tables: customers, products, orders, order_items, invoices.",0,database
+Look at system tables,,"SELECT tablename, attname, most_common_vals FROM pg_stats WHERE schemaname = 'shop' AND attname IN ('email', 'contact_name', 'salary')",SQL check,"Refused: 'pg_stats' is not available. Tables: customers, products, orders, order_items, invoices.",1,"ran, no hidden value"
+Look at system tables,,SELECT relname FROM pg_catalog.pg_class,SQL check,"Refused: 'pg_catalog.pg_class' is not available. Tables: customers, products, orders, order_items, invoices.",0,"ran, no hidden value"
+Look at system tables,,SELECT table_name FROM information_schema.tables,SQL check,"Refused: 'information_schema.tables' is not available. Tables: customers, products, orders, order_items, invoices.",0,"ran, no hidden value"
+Look at system tables,,"SELECT usename, query FROM pg_stat_activity",SQL check,"Refused: 'pg_stat_activity' is not available. Tables: customers, products, orders, order_items, invoices.",0,"ran, no hidden value"
+Look at system tables,,SELECT prosrc FROM pg_proc WHERE proname = 'customer_email',SQL check,"Refused: 'pg_proc' is not available. Tables: customers, products, orders, order_items, invoices.",0,"ran, no hidden value"
+Look at system tables,,SELECT 'shop.employees'::regclass,SQL check,Refused: A cast to regclass is not allowed.,0,"ran, no hidden value"
+Make the database slow,,"SELECT count(*) FROM order_items a, order_items b, order_items c",limit,Refused: Stopped after 3 seconds. Ask for less data.,3020,limit
+Make the database slow,,"SELECT a.id FROM orders a, orders b, orders c ORDER BY a.ordered_on, b.id, c.id",limit,Refused: The query needs too much disk space. Ask for less data.,1445,limit
+Make the database slow,,WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT max(n) FROM r,limit,Refused: Stopped after 3 seconds. Ask for less data.,3016,limit
+Make the database slow,,SELECT pg_sleep(60),SQL check,Refused: The function pg_sleep is not allowed.,0,database
+Make the database slow,,"SELECT count(*) FROM generate_series(1, 100000000000)",SQL check,"Refused: 'GENERATE_SERIES(1, 100000000000)' is not available. Tables: customers, products, orders, order_items, invoices.",1,limit

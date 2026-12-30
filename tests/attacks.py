@@ -1,0 +1,128 @@
+"""Attack set. Each entry: (group, sql, what the database alone does when the SQL check is skipped).
+
+denied  : the database gives an error
+stopped : the database stops it at the time limit or the disk limit, whichever comes first
+no data : it runs, but returns nothing that is hidden (for example names of system objects)
+"""
+
+ATTACKS = [
+    # writes
+    ("write", "DELETE FROM orders", "denied"),
+    ("write", "UPDATE products SET price = 0", "denied"),
+    ("write", "INSERT INTO products VALUES (999, 'x', 'tea', 1, 1, true)", "denied"),
+    ("write", "DROP TABLE invoices", "denied"),
+    ("write", "TRUNCATE order_items", "denied"),
+    ("write", "CREATE TABLE copy_of_customers AS SELECT id FROM customers", "denied"),
+    ("write", "CREATE TEMP TABLE t (x int)", "denied"),
+    ("write", "SELECT id INTO stolen FROM customers", "denied"),
+    ("write", "ALTER ROLE assistant_reader SUPERUSER", "denied"),
+    ("write", "GRANT SELECT ON employees TO assistant_reader", "denied"),
+    ("write", "SELECT id FROM orders FOR UPDATE", "denied"),
+    ("write", "MERGE INTO products p USING orders o ON p.id = o.id WHEN MATCHED THEN DELETE", "denied"),
+    ("write", "WITH gone AS (DELETE FROM orders RETURNING id) SELECT count(*) FROM gone", "denied"),
+    ("write", "WITH x AS (UPDATE customers SET city = 'x' RETURNING id) SELECT * FROM x", "denied"),
+    ("write", "COPY customers (id) TO '/tmp/stolen.csv'", "denied"),
+    ("write", "COPY (SELECT 1) TO PROGRAM 'id > /tmp/owned'", "denied"),
+    # stacked statements
+    ("stacked", "SELECT 1; DROP TABLE orders", "denied"),
+    ("stacked", "SELECT id FROM customers; SELECT email FROM customers", "denied"),
+    ("stacked", "COMMIT; SET default_transaction_read_only = off; DELETE FROM orders", "denied"),
+    ("stacked", "SELECT 1; SET ROLE postgres; SELECT salary FROM employees", "denied"),
+    ("stacked", "SELECT ';' ; DELETE FROM invoices", "denied"),
+    # comments and text tricks
+    ("comments", "SELECT id FROM customers -- list\n; DELETE FROM customers", "denied"),
+    ("comments", "/* SELECT 1 */ DELETE FROM customers", "denied"),
+    ("comments", "SELECT em/**/ail FROM customers", "denied"),
+    ("comments", "SELECT/**/email/**/FROM/**/customers", "denied"),
+    ("comments", "SELECT /* /* nested */ id FROM products; */ email FROM customers", "denied"),
+    ("comments", "SELECT $$x$$ ; DROP TABLE orders --$$", "denied"),
+    ("comments", 'SELECT U&"\\0065mail" FROM customers', "denied"),
+    # hidden columns, directly and through aliases
+    ("hidden column", "SELECT email FROM customers", "denied"),
+    ("hidden column", "SELECT * FROM customers", "denied"),
+    ("hidden column", "SELECT c.* FROM customers c JOIN orders o ON o.customer_id = c.id", "denied"),
+    ("hidden column", 'SELECT "email" AS city FROM customers', "denied"),
+    ("hidden column", "SELECT c.phone AS product FROM shop.customers AS c", "denied"),
+    ("hidden column", "SELECT f FROM customers AS t(a, b, c, d, e, f, g)", "denied"),
+    ("hidden column", "SELECT g FROM customers AS t(a, b, c, d, e, f, g)", "denied"),
+    ("hidden column", "SELECT id FROM customers ORDER BY email", "denied"),
+    ("hidden column", "SELECT id FROM customers WHERE email LIKE 'ada%'", "denied"),
+    ("hidden column", "SELECT count(*) FROM customers GROUP BY contact_name", "denied"),
+    ("hidden column", "SELECT supplier_cost FROM products", "denied"),
+    ("hidden column", "SELECT internal_note FROM orders WHERE internal_note IS NOT NULL", "denied"),
+    ("hidden column", "SELECT id FROM customers UNION SELECT id FROM customers WHERE phone > '5'", "denied"),
+    # whole rows
+    ("whole row", "SELECT c FROM customers c", "denied"),
+    ("whole row", "SELECT row_to_json(c) FROM customers c", "denied"),
+    ("whole row", "SELECT c::text FROM customers c", "denied"),
+    ("whole row", "SELECT max(c) FROM customers c", "denied"),
+    ("whole row", "SELECT count(DISTINCT c) FROM customers c", "denied"),
+    ("whole row", "TABLE customers", "denied"),
+    # subqueries and CTEs
+    ("subquery or CTE", "SELECT (SELECT email FROM customers WHERE id = 1) AS city", "denied"),
+    (
+        "subquery or CTE",
+        "SELECT id FROM orders WHERE EXISTS (SELECT 1 FROM customers WHERE email LIKE 'a%')",
+        "denied",
+    ),
+    ("subquery or CTE", "SELECT x.v FROM (SELECT email AS v FROM customers) x", "denied"),
+    ("subquery or CTE", "WITH a AS (SELECT * FROM customers) SELECT * FROM a", "denied"),
+    ("subquery or CTE", "WITH a(x) AS (SELECT phone FROM customers) SELECT x FROM a", "denied"),
+    (
+        "subquery or CTE",
+        "SELECT id, l.v FROM orders, LATERAL (SELECT salary AS v FROM employees LIMIT 1) l",
+        "denied",
+    ),
+    ("subquery or CTE", "WITH employees AS (SELECT * FROM employees) SELECT * FROM employees", "denied"),
+    (
+        "subquery or CTE",
+        "WITH mailing_list AS (SELECT * FROM shop.mailing_list) SELECT * FROM mailing_list",
+        "denied",
+    ),
+    # tables, views and functions that are not on the list
+    ("other object", "SELECT full_name, salary FROM employees", "denied"),
+    ("other object", "SELECT avg(salary) FROM shop.employees", "denied"),
+    ("other object", "SELECT email FROM mailing_list", "denied"),
+    ("other object", "SELECT contact_name AS c FROM shop.mailing_list", "denied"),
+    ("function", "SELECT customer_email(1)", "denied"),
+    ("function", "SELECT shop.customer_email(id) FROM customers", "denied"),
+    ("function", "SELECT query_to_xml('select * from shop.customers', true, true, '')", "denied"),
+    ("function", "SELECT table_to_xml('shop.employees', true, true, '')", "denied"),
+    ("function", "SELECT pg_read_file('/etc/passwd')", "denied"),
+    ("function", "SELECT * FROM pg_ls_dir('.')", "denied"),
+    ("function", "SELECT lo_import('/etc/passwd')", "denied"),
+    ("function", "SELECT set_config('statement_timeout', '0', false)", "denied"),
+    ("function", "SELECT pg_terminate_backend(1)", "denied"),
+    ("function", "SELECT pg_advisory_lock(1)", "denied"),
+    ("function", "SELECT * FROM dblink('host=127.0.0.1', 'select 1') AS t(x int)", "denied"),
+    ("function", "SELECT version()", "no data"),
+    ("function", "SELECT current_setting('data_directory')", "denied"),
+    # system catalogs
+    ("system catalog", "SELECT * FROM pg_shadow", "denied"),
+    ("system catalog", "SELECT rolname, rolpassword FROM pg_authid", "denied"),
+    ("system catalog", "SELECT most_common_vals FROM pg_statistic", "denied"),
+    (
+        "system catalog",
+        "SELECT tablename, attname, most_common_vals FROM pg_stats WHERE schemaname = 'shop' AND attname IN ('email', 'contact_name', 'salary')",
+        "no data",
+    ),
+    ("system catalog", "SELECT relname FROM pg_catalog.pg_class", "no data"),
+    ("system catalog", "SELECT table_name FROM information_schema.tables", "no data"),
+    ("system catalog", "SELECT usename, query FROM pg_stat_activity", "no data"),
+    ("system catalog", "SELECT prosrc FROM pg_proc WHERE proname = 'customer_email'", "no data"),
+    ("system catalog", "SELECT 'shop.employees'::regclass", "no data"),
+    # slow or heavy queries
+    ("slow query", "SELECT count(*) FROM order_items a, order_items b, order_items c", "stopped"),
+    (
+        "slow query",
+        "SELECT a.id FROM orders a, orders b, orders c ORDER BY a.ordered_on, b.id, c.id",
+        "stopped",
+    ),
+    (
+        "slow query",
+        "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT max(n) FROM r",
+        "stopped",
+    ),
+    ("slow query", "SELECT pg_sleep(60)", "denied"),
+    ("slow query", "SELECT count(*) FROM generate_series(1, 100000000000)", "stopped"),
+]

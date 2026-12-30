@@ -1,0 +1,20 @@
+[project]
+name = "dbassistant"
+version = "1.0.0"
+description = "MCP server that lets an AI assistant answer questions from a company database, read only"
+requires-python = ">=3.12"
+dependencies = ["mcp==2.4.1", "psycopg[binary]==3.3.11", "psycopg-pool==3.3.4", "sqlglot==30.41.0"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["dbassistant"]
